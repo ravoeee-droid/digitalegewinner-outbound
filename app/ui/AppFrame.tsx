@@ -16,6 +16,7 @@ const GROUPS: Group[] = [
     { href: "/dashboard", label: "Dashboard", icon: "crm", hint: "Start, Versand, Termine" },
     { href: "/heute", label: "Heute", icon: "today", hint: "Was ist heute zu tun", sales: true },
     { href: "/leads", label: "Leads", icon: "care", hint: "Alle Leads, bereit zum Anschreiben", sales: true },
+    { href: "/pflege/ost", label: "CareForce Ost", icon: "care", hint: "Brandenburg und neue Bundesländer" },
     { href: "/pflege?view=campaigns", label: "Kampagnen", icon: "send", hint: "Mails und Limits" },
     { href: "/us-pv-pilot", label: "US-PV Pilot", icon: "send", hint: "Leads prüfen und vorbereiten" },
     { href: "/inbox", label: "Sales-Posteingang", icon: "mail", hint: "Alle Antworten zusammen", sales: true },
