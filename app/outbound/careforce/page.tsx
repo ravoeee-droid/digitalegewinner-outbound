@@ -65,7 +65,9 @@ async function loadDashboard() {
       (select count(*)::int from care where source='careforce_ost_research') imported,
       (select count(*)::int from careforce_ost_research where nullif(trim(source_email),'') is not null) raw_email,
       (select count(*)::int from careforce_ost_research where nullif(trim(business_phone),'') is not null) raw_phone,
-      (select count(*)::int from care where source='careforce_ost_research' and coalesce(email,'')<>'') crm_email,
+      (select count(distinct sc.company_id)::int from sales_contacts sc
+        where sc.workspace='default' and coalesce(sc.email,'')<>''
+          and sc.company_id in (select company_id from care where source='careforce_ost_research')) crm_email,
       (select count(*)::int from care where source='careforce_ost_research' and permitted) crm_permission,
       (select count(*)::int from eligible where can_contact) care_eligible,
       (select count(*)::int from eligible where can_contact and state=any($1::text[])) east_eligible,
@@ -108,7 +110,7 @@ export default async function CareForceDashboard() {
     ["Abschlüsse", campaign.won], ["Umsatz", `${campaign.revenue.toLocaleString("de-DE")} €`],
     ["Fehlgeschlagen / gesperrt", campaign.blocked],
   ];
-  return <main style={{maxWidth:1120,margin:"0 auto",padding:"32px 20px",color:"#172b35"}}>
+  return <main style={{maxWidth:1120,margin:"0 auto",padding:"32px 20px",color:"#172b35",background:"#fff",borderRadius:16}}>
     <p style={{letterSpacing:2,textTransform:"uppercase",fontSize:12,color:"#647781"}}>Digitale Gewinner · Outbound</p>
     <h1>CareForce 2027 – Persönliche Wachstumsgespräche</h1>
     <p>Priorität: {regions.join(", ")}. Alle Zahlen stammen aus dem aktuellen CRM und Versandprotokoll.</p>
@@ -128,7 +130,7 @@ export default async function CareForceDashboard() {
       {([
         ["CRM-Leads gesamt",funnel.total_leads], ["CareForce-Ost importiert",funnel.imported],
         ["Rohdaten mit E-Mail",funnel.raw_email], ["Rohdaten mit Telefon",funnel.raw_phone],
-        ["Ost: E-Mail im CRM",funnel.crm_email], ["Ost: E-Mail-Freigabe",funnel.crm_permission],
+        ["Ost: Geschäftsadresse im CRM",funnel.crm_email], ["Ost: E-Mail-Freigabe",funnel.crm_permission],
         ["Pflege: grundsätzlich freigegeben",funnel.care_eligible], ["Davon in Prioritätsregionen",funnel.east_eligible],
         ["Firmen mit Evidenz",funnel.evidence_companies], ["Freigegebene Texte ab 90",funnel.approved_copy],
       ] as Array<[string,number]>).map(([label,value])=><div key={label} style={{border:"1px solid #d9e2e6",borderRadius:12,padding:18}}>
