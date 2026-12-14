@@ -1,7 +1,19 @@
-import { query } from "@/lib/db";
+import { Pool, type QueryResultRow } from "pg";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+let pool: Pool | undefined;
+function db() {
+  const url = process.env.CAREFORCE_DATABASE_URL ||
+    (process.env.DB_CUTOVER === "1" ? process.env.NEW_DATABASE_URL : process.env.POSTGRES_URL || process.env.DATABASE_URL);
+  if (!url) throw new Error("CareForce-Datenbank fehlt");
+  return pool ??= new Pool({connectionString:url,max:2,connectionTimeoutMillis:12000,idleTimeoutMillis:10000});
+}
+async function query<T extends QueryResultRow>(sql:string, params:unknown[]) {
+  const {rows} = await db().query<T>(sql,params);
+  return rows;
+}
 
 const campaignId = "careforce-2027-persoenliche-wachstumsgespraeche";
 const regions = ["Brandenburg", "Sachsen", "Sachsen-Anhalt", "Thüringen", "Mecklenburg-Vorpommern"];
