@@ -96,6 +96,7 @@ export async function screenshotCandidates(limit: number) {
   // Gleiche Branchenklassifikation wie CRM, Video und Loom-Worker.
   // Die alte Filterung auf lediglich zwei Quellen ließ die meisten CRM-Leads aus.
   // Nur aktive, noch nicht angeschriebene und nicht gesperrte Zielbetriebe vorbereiten.
+  // Frische Loom-Einträge dürfen ihr fehlendes Bild nachholen. Alte Sendewarteschlangen bleiben unangetastet.
   // Verifizierte Kontaktberechtigungen haben bei der Screenshot-Erzeugung Vorrang,
   // alle anderen erhalten kein Senderecht durch den Screenshot.
   return query<{ lead_id: string; website: string; email: string }>(`
@@ -104,6 +105,16 @@ export async function screenshotCandidates(limit: number) {
     join sales_companies c on c.id=l.company_id and c.workspace=l.workspace
     join sales_contacts ct on ct.id=l.contact_id and ct.workspace=l.workspace
     left join lead_screenshots s on s.lead_id=l.id::text
+    left join lateral (
+      select o.id
+      from er_outbox o
+      where o.workspace=l.workspace and o.lead_id=l.id::text
+        and lower(o.recipient)=lower(ct.email) and o.status='queued' and o.variant='V'
+        and o.campaign_id in ('pflege-loom-150-v1','pv-loom-150-v1')
+        and o.created_at>=now()-interval '21 days'
+      order by o.created_at desc,o.id
+      limit 1
+    ) pending_loom on true
     where l.workspace='default' and l.status='active'
       and l.stage in ('Neu','Research','Bereit')
       and coalesce(l.do_not_contact,false)=false
@@ -113,8 +124,10 @@ export async function screenshotCandidates(limit: number) {
       and not exists (select 1 from er_suppressions b where b.workspace='default' and lower(b.email)=lower(ct.email))
       and not exists (select 1 from outbound_compliance_suppressions b where b.workspace='default' and b.channel='email' and b.status='active' and lower(b.identifier)=lower(ct.email))
       and not exists (select 1 from er_outbox o where o.workspace='default'
-           and (o.lead_id=l.id::text or lower(o.recipient)=lower(ct.email)) and o.status in ('sent','queued','sending'))
-    order by (
+           and (o.lead_id=l.id::text or lower(o.recipient)=lower(ct.email))
+           and (o.status in ('sent','sending')
+                or (o.status='queued' and o.id is distinct from pending_loom.id)))
+    order by (pending_loom.id is not null) desc, (
       case when exists (
         select 1 from outbound_contact_permissions p
         where p.workspace='default' and p.channel='email' and p.status='verified'
@@ -131,6 +144,10 @@ export async function screenshotCandidates(limit: number) {
 export async function purgeOldScreenshots() {
   const rows = await query<{ lead_id: string }>(
     `delete from lead_screenshots s where s.created_at<now()-interval '21 days'
+       and not exists(select 1 from er_outbox o
+         where o.workspace='default' and o.lead_id=s.lead_id and o.status='queued'
+           and o.variant='V' and o.campaign_id in ('pflege-loom-150-v1','pv-loom-150-v1')
+           and o.created_at>=now()-interval '21 days')
        and not exists(select 1 from er_events e where e.workspace='default' and e.lead_id=s.lead_id and e.type like 'video\\_%')
      returning s.lead_id`,
   ).catch(() => []);
