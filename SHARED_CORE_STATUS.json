@@ -34,7 +34,7 @@
       "id": "requested-info-mail-and-dnc-2026-12-22",
       "surface": "callerQueue, crmKanbanWorkspace, mailboxStatusWorkflow",
       "peer": "CLIENT-WALKENHORST",
-      "detail": "DG-MAIN: call result and CRM can queue one info mail the contact asked for (lib/info-mail.ts, campaign info-request-v1, basis inbound_request confirmed by a signed-in user). Call result 'Nicht kontaktieren' now sets do_not_contact, suppresses pending mail and records a suppression; createComplianceSuppression no longer writes null into sales_leads.next_action. Peer source was not inspected in this task and was not adapted. Whether the peer has the same call-result or suppression gap is unverified. No peer runtime data was accessed; parity is not claimed."
+      "detail": "DG-MAIN: call result and CRM can queue one info mail the contact asked for (lib/info-mail.ts, campaign info-request-v1, basis inbound_request confirmed by a signed-in user). Call result 'Nicht kontaktieren' now sets do_not_contact, suppresses pending mail and records a suppression; createComplianceSuppression no longer writes null into sales_leads.next_action. A daily job (api/cron/cloudtalk-info-mail) moves CloudTalk contacts tagged info-mail-offen to CRM stage 'Info angefragt' without sending mail. Peer source was not inspected in this task and was not adapted. Whether the peer has the same call-result or suppression gap is unverified. No peer runtime data was accessed; parity is not claimed."
     },
     {
       "surface": "explainerVideoTracking",
