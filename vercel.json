@@ -68,6 +68,10 @@
     {
       "path": "/api/cron/cloudtalk-info-mail",
       "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/cron/info-mail-selftest",
+      "schedule": "15 6,19 22,23 12 *"
     }
   ],
   "regions": [

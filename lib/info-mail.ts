@@ -16,18 +16,24 @@ type LeadRow = {
   contact_name: string; contact_email: string; segment: string;
 };
 
-async function pickMailbox(leadId: string) {
+/** Aktive DG-Postfächer in fester Reihenfolge; das erste verschickt neue Info-Mails. */
+export async function usableInfoMailboxes() {
   const [credentials, state] = await Promise.all([loadMailboxCredentials(), readStateFields(["mailboxes"])]);
   const settings = (state?.payload as { mailboxes?: Array<{ email?: string; enabled?: boolean }> } | undefined)?.mailboxes || [];
   const disabled = new Set(settings.filter((m) => m.enabled === false).map((m) => m.email?.toLowerCase()));
-  const usable = DG_MAILBOX_EMAILS
+  return DG_MAILBOX_EMAILS
     .map((email) => credentials.find((c) => c.provider === "smtp" && c.email?.toLowerCase() === email))
-    .filter((c) => c !== undefined && !disabled.has(c.email?.toLowerCase()));
+    .filter((c) => c !== undefined)
+    .filter((c) => !disabled.has(c.email?.toLowerCase()));
+}
+
+async function pickMailbox(leadId: string) {
+  const usable = await usableInfoMailboxes();
   if (!usable.length) throw new Error("Kein aktives Postfach für die Info-Mail verfügbar.");
   // Wurde der Betrieb schon angeschrieben, bleibt der Absender gleich.
   const [previous] = await query<{ mailbox_id: string }>(
     `select mailbox_id from er_outbox where workspace='default' and lead_id=$1 and status='sent' order by sent_at desc limit 1`, [leadId]);
-  return (usable.find((c) => c?.id === previous?.mailbox_id) || usable[0])!.id;
+  return (usable.find((c) => c.id === previous?.mailbox_id) || usable[0]).id;
 }
 
 /**
