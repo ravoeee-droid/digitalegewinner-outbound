@@ -16,7 +16,7 @@ type LeadRow = {
   contact_name: string; contact_email: string; segment: string;
 };
 
-/** Aktive DG-Postfächer in fester Reihenfolge; das erste verschickt neue Info-Mails. */
+/** Aktive DG-Postfächer in fester Reihenfolge. */
 export async function usableInfoMailboxes() {
   const [credentials, state] = await Promise.all([loadMailboxCredentials(), readStateFields(["mailboxes"])]);
   const settings = (state?.payload as { mailboxes?: Array<{ email?: string; enabled?: boolean }> } | undefined)?.mailboxes || [];
@@ -33,7 +33,14 @@ async function pickMailbox(leadId: string) {
   // Wurde der Betrieb schon angeschrieben, bleibt der Absender gleich.
   const [previous] = await query<{ mailbox_id: string }>(
     `select mailbox_id from er_outbox where workspace='default' and lead_id=$1 and status='sent' order by sent_at desc limit 1`, [leadId]);
-  return (usable.find((c) => c.id === previous?.mailbox_id) || usable[0]).id;
+  const same = usable.find((c) => c.id === previous?.mailbox_id);
+  if (same) return same.id;
+  // Sonst das Postfach mit den wenigsten offenen und heutigen Mails, damit sich viele Info-Mails verteilen.
+  const load = new Map((await query<{ mailbox_id: string; n: number }>(
+    `select mailbox_id,count(*)::int n from er_outbox where workspace='default' and mailbox_id=any($1::text[])
+       and (status in ('queued','sending') or (status='sent' and sent_at>=date_trunc('day',now() at time zone 'Europe/Berlin') at time zone 'Europe/Berlin'))
+     group by mailbox_id`, [usable.map((c) => c.id)])).map((row) => [row.mailbox_id, row.n]));
+  return usable.reduce((best, c) => (load.get(c.id) || 0) < (load.get(best.id) || 0) ? c : best).id;
 }
 
 /**
@@ -57,10 +64,11 @@ export async function queueRequestedInfoMail(input: { leadId: string; email: str
   const before = await evaluateEmailSendCompliance(input.leadId, email);
   if (before.suppressed || before.doNotContact) throw new Error("Kontakt ist gesperrt oder abgemeldet – es wird keine Info-Mail gesendet.");
 
+  // Je Adresse nur eine Info-Mail, auch wenn mehrere Betriebe dieselbe Adresse nutzen.
   const [existing] = await query<{ id: string }>(
-    `select id::text id from er_outbox where workspace='default' and lead_id=$1 and campaign_id=$2 and lower(recipient)=$3
+    `select id::text id from er_outbox where workspace='default' and campaign_id=$1 and lower(recipient)=$2
        and (status in ('queued','sending') or (status='sent' and sent_at>now()-interval '14 days')) limit 1`,
-    [input.leadId, INFO_MAIL_CAMPAIGN, email]);
+    [INFO_MAIL_CAMPAIGN, email]);
   if (existing) return { queued: false, alreadyQueued: true };
 
   const mailboxId = await pickMailbox(input.leadId);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./CRMWorkspace.module.css";
+import InfoMailBulk, { type InfoMailCandidate } from "./InfoMailBulk";
 import LeadVideoAction from "./LeadVideoAction";
 import LeadSegmentEditor from "./LeadSegmentEditor";
 
@@ -86,6 +87,9 @@ Digitale Gewinner`;
 }
 const euro = (v: number) => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v || 0);
 const when = (iso: string) => new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }).format(new Date(iso));
+// Von lib/reply-crm-interest.ts gesetzt, wenn jemand per E-Mail nach Informationen gefragt hat.
+const REPLY_INFO_ACTION = "Gewünschte Informationen persönlich senden";
+const contactEmail = (o: Opp) => o.contacts.find((c) => c.is_primary && c.email)?.email || o.contacts.find((c) => c.email)?.email || o.email || "";
 const isDue = (o: Opp) => Boolean(o.next_action_at) && new Date(o.next_action_at as string).getTime() <= Date.now();
 const localInput = (iso: string | null) => {
   if (!iso) return "";
@@ -156,6 +160,7 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
   }, []);
 
   const [infoMailBusy, setInfoMailBusy] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const save = useCallback(async (id: string, patch: Patch, optimistic?: Partial<Opp>) => {
     const before = snap;
     if (optimistic) setSnap((s) => s && { ...s, opportunities: s.opportunities.map((o) => (o.id === id ? { ...o, ...optimistic } : o)) });
@@ -237,8 +242,23 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
   }, [filtered, stages]);
 
   const selected = useMemo(() => all.find((o) => o.id === selectedId || o.lead_id === selectedId) || null, [all, selectedId]);
-  const selectedEmail = selected?.contacts.find((contact) => contact.is_primary && contact.email)?.email ||
-    selected?.contacts.find((contact) => contact.email)?.email || selected?.email || "";
+  const selectedEmail = selected ? contactEmail(selected) : "";
+
+  // Sammelversand: unabhängig von Suche und Filter alle offenen telefonischen Anfragen im gewählten Bereich.
+  const infoRequests = useMemo(() => {
+    const seen = new Set<string>();
+    const candidates: InfoMailCandidate[] = [];
+    let withoutEmail = 0, viaReply = 0;
+    if (segment === "other") return { candidates, withoutEmail, viaReply };
+    for (const o of active) {
+      if (o.stage !== "Info angefragt" || o.do_not_contact) continue;
+      const email = contactEmail(o).trim();
+      if (o.product_key === "inbound_interest" || o.next_action === REPLY_INFO_ACTION) viaReply++;
+      else if (!email) withoutEmail++;
+      else if (!seen.has(email.toLowerCase())) { seen.add(email.toLowerCase()); candidates.push({ id: o.id, company: o.company, city: o.city, email }); }
+    }
+    return { candidates, withoutEmail, viaReply };
+  }, [active, segment]);
 
   function editContact(contact?: Contact) {
     if (!selected) return;
@@ -348,6 +368,7 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
             return (
               <div key={stage} className={`${styles.col} ${dragOver === stage ? styles.over2 : ""}`} onDragOver={(e) => { e.preventDefault(); setDragOver(stage); }} onDragLeave={() => setDragOver(null)} onDrop={(e) => onDrop(stage, e)}>
                 <h2><span>{stage}</span><b>{list.length}</b><em>{euro(sum)}</em></h2>
+                {stage === "Info angefragt" && infoRequests.candidates.length > 0 && <button type="button" className={styles.bulkOpen} onClick={() => setBulkOpen(true)}>✉ Alle prüfen & senden ({infoRequests.candidates.length})</button>}
                 <div className={styles.cards}>
                   {list.slice(0, 40).map((o) => (
                     <article key={o.id} className={`${styles.card} ${isDue(o) ? styles.due : ""}`} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", o.id)}>
@@ -371,6 +392,8 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
           })}
         </section>
       )}
+
+      {bulkOpen && <InfoMailBulk {...infoRequests} onClose={() => setBulkOpen(false)} onDone={() => void load()} />}
 
       {selected && (
         <aside className={styles.drawer} aria-label={`Details ${selected.company}`}>

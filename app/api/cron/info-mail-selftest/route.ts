@@ -45,7 +45,6 @@ export async function GET(request: Request) {
     if (!claimed) testMail = "already_sent";
     else {
       try {
-        // Dasselbe Postfach, das auch neue Info-Mails verschickt.
         const mailbox = usable[0];
         if (!mailbox) throw new Error("Kein aktives Postfach verfügbar.");
         const origin = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "") || new URL(request.url).origin;

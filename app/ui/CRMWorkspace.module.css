@@ -118,3 +118,17 @@
 .contactEditorActions button:disabled{opacity:.55;cursor:wait}
 .blocked{margin:0;padding:10px;border-radius:9px;border:1px solid rgba(255,143,143,.45);color:#ffc0c0;background:rgba(220,40,40,.11);font-size:12px;font-weight:800}
 @media(max-width:540px){.contactFields{grid-template-columns:1fr}}
+.bulkOpen{width:100%;min-height:42px;margin:0 0 10px;border-radius:10px;border:1px solid #34c759;background:#34c759;color:#0d1612;font-weight:800;font-size:13px;cursor:pointer}
+.bulkBackdrop{position:fixed;inset:0;z-index:700;background:rgba(5,10,8,.72);display:grid;place-items:center;padding:16px}
+.bulkPanel{width:min(560px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:#0d1612;color:#eef4f0;font-size:14px;line-height:1.45}
+.bulkPanel h2{margin:0;font-size:19px}
+.bulkPanel p{margin:0}
+.bulkList{display:grid;gap:6px;overflow-y:auto;min-height:0}
+.bulkList label{display:flex;gap:10px;align-items:center;min-height:44px;padding:8px 11px;border:1px solid rgba(255,255,255,.1);border-radius:10px;cursor:pointer}
+.bulkList input{width:18px;height:18px;flex:none;accent-color:#34c759}
+.bulkList span{min-width:0;display:grid}
+.bulkList small{color:#9aa3a9;overflow-wrap:anywhere}
+.bulkActions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.bulkActions button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.035);color:#eef4f0;font-weight:800;cursor:pointer}
+.bulkActions button.bulkSend{background:#34c759;border-color:#34c759;color:#0d1612}
+.bulkActions button:disabled{opacity:.6;cursor:default}
