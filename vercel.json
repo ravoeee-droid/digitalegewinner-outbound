@@ -63,11 +63,7 @@
     },
     {
       "path": "/api/cron/cloudtalk-sync",
-      "schedule": "20 5 * * 1-6"
-    },
-    {
-      "path": "/api/cron/cloudtalk-sync",
-      "schedule": "20 10 * * 1-6"
+      "schedule": "20 5,10 * * 1-6"
     }
   ],
   "regions": [

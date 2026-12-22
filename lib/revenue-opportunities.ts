@@ -266,7 +266,7 @@ function tomorrowIso() {
 
 // Wiedervorlage zwei Werktage nach dem bestätigten Versand; Wochenende überspringen.
 // 09:00 UTC entspricht 10/11 Uhr in Deutschland je nach Sommerzeit.
-function infoMailFollowUpIso() {
+export function infoMailFollowUpIso() {
   const day = new Date();
   day.setUTCHours(9, 0, 0, 0);
   let remaining = 2;

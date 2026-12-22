@@ -168,7 +168,7 @@ export async function createComplianceSuppression(input:z.infer<typeof suppressi
       `update sales_leads
        set do_not_contact=true,
            last_outcome=$3,
-           next_action=null,
+           next_action='',
            next_action_at=null,
            updated_at=now()
        where workspace=$1 and id=$2`,

@@ -325,7 +325,7 @@ export async function ensureLoomCampaigns() {
       result[segment].prepared++;
       if(allowed)result[segment].queued++;
     }
-    result[segment].reason=result[segment].queued>0?"queued":result[segment].prepared>0?"drafts_prepared_awaiting_legal_permission":"no_screenshot_ready_unsent_recipients";
+    result[segment].reason=result[segment].queued>0?"queued":result[segment].prepared>0?"drafts_prepared_awaiting_legal_permission":result[segment].scanned>0&&result[segment].rejected===result[segment].scanned?"only_career_addresses_left":"no_unsent_recipients_left";
   }
   // A legal permission can be reviewed after initial draft creation.
   // Promote only those drafts that independently pass the send-policy gate.

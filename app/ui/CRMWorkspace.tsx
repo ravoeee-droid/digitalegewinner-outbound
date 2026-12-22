@@ -155,6 +155,7 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [infoMailBusy, setInfoMailBusy] = useState(false);
   const save = useCallback(async (id: string, patch: Patch, optimistic?: Partial<Opp>) => {
     const before = snap;
     if (optimistic) setSnap((s) => s && { ...s, opportunities: s.opportunities.map((o) => (o.id === id ? { ...o, ...optimistic } : o)) });
@@ -170,6 +171,21 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
     }
     window.setTimeout(() => setToast(""), 2200);
   }, [snap]);
+
+  const sendInfoMail = useCallback(async (id: string, email: string) => {
+    if (!window.confirm(`Hat der Kontakt ausdrücklich um die Info-Mail gebeten?\n\nSie wird an ${email} gesendet und die Anfrage als Nachweis gespeichert.`)) return;
+    setInfoMailBusy(true);
+    try {
+      const r = await fetch("/api/info-mail", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ opportunityId: id, email, requestedByContact: true }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Info-Mail konnte nicht eingereiht werden.");
+      setSnap(j.snapshot);
+      setToast(j.queued ? "Info-Mail eingereiht" : "Info-Mail war bereits eingereiht oder gesendet");
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Info-Mail konnte nicht eingereiht werden.");
+    } finally { setInfoMailBusy(false); }
+    window.setTimeout(() => setToast(""), 4000);
+  }, []);
 
   const all = useMemo(() => snap?.opportunities || [], [snap]);
   const segmentRows = useMemo(() => all.filter((o) => o.segment === segment), [all, segment]);
@@ -444,11 +460,12 @@ export default function CRMWorkspace({ embedded = false, initialSegment = "pfleg
               {selected.stage === "Info angefragt" ? (
                 <>
                   {selectedEmail && !selected.do_not_contact ? <a href={infoMailDraft(selected, selectedEmail)}>Info-Mail-Entwurf öffnen</a> : <span className={styles.infoMailHint}>{selected.do_not_contact ? "Kontakt gesperrt – kein Versand." : "Noch keine E-Mail-Adresse hinterlegt – erst Adresse ermitteln."}</span>}
-                  <button type="button" onClick={() => void save(selected.id, { outcome: "Info versendet" })}>✓ Versand bestätigen</button>
-                  <small>Nur nach tatsächlichem Versand bestätigen. Danach wird automatisch eine Wiedervorlage in 2 Werktagen gesetzt.</small>
+                  {selectedEmail && !selected.do_not_contact && <button type="button" disabled={infoMailBusy} onClick={() => void sendInfoMail(selected.id, selectedEmail)}>✉ Info-Mail jetzt senden</button>}
+                  <button type="button" onClick={() => void save(selected.id, { outcome: "Info versendet" })}>✓ Manuellen Versand bestätigen</button>
+                  <small>„Jetzt senden“ nur, wenn der Kontakt darum gebeten hat. Danach wird automatisch eine Wiedervorlage in 2 Werktagen gesetzt.</small>
                 </>
               ) : (
-                <small>Versand manuell bestätigt. Die telefonische Wiedervorlage steht bei „Nächste Aktion“.</small>
+                <small>Info-Mail eingereiht oder manuell versendet. Die telefonische Wiedervorlage steht bei „Nächste Aktion“.</small>
               )}
             </div>
           )}

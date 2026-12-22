@@ -198,8 +198,8 @@ async function run(request: Request) {
            select 1 from er_events e
            where e.workspace=o.workspace and e.lead_id=o.lead_id
              and (
-               e.type in ('reply','positive_reply')
-               or (e.type='appointment' and coalesce(o.campaign_id,'') not like 'noshow:%')
+               (e.type in ('reply','positive_reply') and coalesce(o.campaign_id,'')<>'info-request-v1')
+               or (e.type='appointment' and coalesce(o.campaign_id,'') not like 'noshow:%' and coalesce(o.campaign_id,'')<>'info-request-v1')
                or (e.type='appointment_attended' and coalesce(o.campaign_id,'') like 'noshow:%')
              )
          )

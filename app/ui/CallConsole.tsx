@@ -61,6 +61,7 @@ export default function CallConsole({ embedded = false }: { embedded?: boolean }
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [callbackOpen, setCallbackOpen] = useState(false);
+  const [infoMailTo, setInfoMailTo] = useState<string | null>(null);
   const [callbackTime, setCallbackTime] = useState("15:00");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [powerMode, setPowerMode] = useState(true);
@@ -262,7 +263,7 @@ export default function CallConsole({ embedded = false }: { embedded?: boolean }
     setNote("");
   }, [active]);
 
-  const saveOutcome = useCallback((outcome: Outcome, callbackPreset?: "30m" | "afternoon" | "time") => {
+  const saveOutcome = useCallback((outcome: Outcome, callbackPreset?: "30m" | "afternoon" | "time", infoMailEmail?: string) => {
     if (!active) return;
     const task = active;
     const taskNote = note;
@@ -276,17 +277,18 @@ export default function CallConsole({ embedded = false }: { embedded?: boolean }
       ? { ...t, status: outcome === "callback" ? "callback" : "done", payload: { ...t.payload, callOutcome: outcome, ...(optimisticCallbackAt ? { callbackAt: optimisticCallbackAt } : {}) } }
       : t));
     setSkipped((prev) => prev.filter((id) => id !== task.id));
-    setNote(""); setCallbackOpen(false); setError(""); setCallStartedAt(null);
+    setNote(""); setCallbackOpen(false); setInfoMailTo(null); setError(""); setCallStartedAt(null);
     setSessionCalls((n) => n + 1);
     if (CONNECT_OUTCOMES.includes(outcome)) setSessionConnects((n) => n + 1);
     if (powerMode && nextHasPhone && outcome !== "dnc") setCountdown(2); else setCountdown(null);
 
     inflight.current += 1;
-    fetch("/api/call-console", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: task.id, outcome, note: taskNote, opener: "A", callbackPreset, callbackTime: callbackPreset === "time" ? callbackTime : undefined }) })
+    fetch("/api/call-console", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: task.id, outcome, note: taskNote, opener: "A", callbackPreset, callbackTime: callbackPreset === "time" ? callbackTime : undefined, infoMail: infoMailEmail ? { email: infoMailEmail, requestedByContact: true } : undefined }) })
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || "Ergebnis konnte nicht gespeichert werden.");
         if (inflight.current <= 1 && Array.isArray(data.tasks)) setTasks(data.tasks);
+        if (data.infoMail) setToast(data.infoMail.queued ? `✉ ${taskCompany}: Info-Mail eingereiht` : `${taskCompany}: Info-Mail war bereits eingereiht oder gesendet`);
         if (outcome === "website_requested") {
           setToast(data.websiteProject ? `✓ ${taskCompany}: Website-Projekt im Build Stream angelegt` : `Call gespeichert · Build-Verknüpfung prüfen${data.integrationWarning ? `: ${data.integrationWarning}` : ""}`);
         }
@@ -309,7 +311,7 @@ export default function CallConsole({ embedded = false }: { embedded?: boolean }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (e.key === "Escape") { setCountdown(null); setCallbackOpen(false); setShowObjections(false); return; }
+      if (e.key === "Escape") { setCountdown(null); setCallbackOpen(false); setInfoMailTo(null); setShowObjections(false); return; }
       if (tag === "TEXTAREA" || tag === "INPUT" || tag === "BUTTON" || tag === "A") return;
       if (e.key === "Enter") { e.preventDefault(); dial(); return; }
       const lower = e.key.toLowerCase();
@@ -321,12 +323,13 @@ export default function CallConsole({ embedded = false }: { embedded?: boolean }
       if (hit) {
         e.preventDefault();
         if (hit.value === "callback") setCallbackOpen(true);
+        else if (hit.value === "info_mail") { if (active) setInfoMailTo(contactEmail); }
         else void saveOutcome(hit.value);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dial, saveOutcome, skipLead]);
+  }, [active, contactEmail, dial, saveOutcome, skipLead]);
 
   return (
     <main className="rapid-root" aria-busy={busy}>
@@ -417,9 +420,24 @@ export default function CallConsole({ embedded = false }: { embedded?: boolean }
             <label className="sr-only" htmlFor="call-note">Kurze Notiz zum Gespräch</label>
             <textarea id="call-note" ref={noteRef} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Kurze Notiz: Bedarf, Einwand, Rückrufgrund …" rows={2} />
             <div className="rapid-outcomes" role="group" aria-label="Call-Ergebnis auswählen">
-              {outcomes.map((item) => <button key={item.value} className={item.value === "appointment" ? "appointment" : item.value === "website_requested" ? "website-request" : item.value === "info_mail" ? "info-mail" : item.value === "callback" ? "callback" : item.value === "pain" ? "pain" : item.value === "dnc" ? "dnc" : ""} onClick={() => item.value === "callback" ? setCallbackOpen(true) : void saveOutcome(item.value)} aria-label={`${item.key}: ${item.label}. Ergebnis speichern und zum nächsten Lead wechseln.`}><kbd aria-hidden="true">{item.key}</kbd><span>{item.label}</span></button>)}
+              {outcomes.map((item) => <button key={item.value} className={item.value === "appointment" ? "appointment" : item.value === "website_requested" ? "website-request" : item.value === "info_mail" ? "info-mail" : item.value === "callback" ? "callback" : item.value === "pain" ? "pain" : item.value === "dnc" ? "dnc" : ""} onClick={() => item.value === "callback" ? setCallbackOpen(true) : item.value === "info_mail" ? setInfoMailTo(contactEmail) : void saveOutcome(item.value)} aria-label={`${item.key}: ${item.label}. Ergebnis speichern und zum nächsten Lead wechseln.`}><kbd aria-hidden="true">{item.key}</kbd><span>{item.label}</span></button>)}
             </div>
           </section>
+          {infoMailTo !== null && (
+            <div className="callback-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setInfoMailTo(null); }}>
+              <form className="callback-panel" role="dialog" aria-modal="true" aria-label="Info-Mail senden" onSubmit={(e) => { e.preventDefault(); saveOutcome("info_mail", undefined, infoMailTo.trim()); }}>
+                <div className="callback-title"><div><span>INFO-MAIL</span><strong>An welche Adresse soll die Info-Mail gehen?</strong></div><button type="button" onClick={() => setInfoMailTo(null)} aria-label="Schließen">×</button></div>
+                <p>Nur senden, wenn der Kontakt im Gespräch ausdrücklich darum gebeten hat. Das wird mit Datum und deiner Notiz als Nachweis gespeichert.</p>
+                <div className="callback-actions">
+                  <div className="callback-custom">
+                    <label><span>E-Mail-Adresse</span><input type="email" required autoFocus value={infoMailTo} onChange={(e) => setInfoMailTo(e.target.value)} /></label>
+                    <button type="submit" className="save-time">Kontakt hat zugestimmt – senden</button>
+                  </div>
+                  <button type="button" className="quick" onClick={() => saveOutcome("info_mail")}><span>📝</span><div><strong>Nur notieren</strong><small>Ich schicke die Mail selbst</small></div></button>
+                </div>
+              </form>
+            </div>
+          )}
           {callbackOpen && (
             <div className="callback-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setCallbackOpen(false); }}>
               <section className="callback-panel" role="dialog" aria-modal="true" aria-label="Rückruf planen">

@@ -165,6 +165,25 @@ export function followUp(lead: Pick<CopyLead, "company" | "contact" | "title"> &
   return { subject, body: [greeting(lead.contact), `ich habe bisher nichts von Ihnen gehört und möchte Sie nicht weiter stören. Ist die Stelle als ${title} inzwischen besetzt? ${BREAKUP_TAIL}`, SIGNATURE].join("\n\n") };
 }
 
+// Info-Mail nach einem Telefonat, in dem der Kontakt darum gebeten hat.
+export function infoMailCopy(segment: "pflege" | "pv", contact: string) {
+  const pv = segment === "pv";
+  return {
+    subject: pv ? "Wie Ihr Solarbetrieb eigene PV-Anfragen gewinnt" : "Informationen zu unserem Recruiting-System für Pflegebetriebe",
+    body: [
+      greeting(contact),
+      pv
+        ? "vielen Dank für unser Gespräch. Wie versprochen erhalten Sie einen kurzen Überblick über PV-Trust."
+        : "vielen Dank für unser Gespräch. Wie versprochen erhalten Sie einen kurzen Überblick über unser Recruiting-System für Pflegebetriebe.",
+      pv
+        ? "Statt immer wieder Leads von Drittanbietern einzukaufen, bauen wir für Ihren Solarbetrieb ein eigenes System auf, über das regionale Interessenten direkt bei Ihnen anfragen."
+        : "Wir bauen eine langfristig nutzbare Karriere- und Bewerberstrecke für Ihren Betrieb auf. Anders als bei einer einzelnen Stellenanzeigen-Kampagne bleibt die Infrastruktur erhalten und kann bei zukünftigem Personalbedarf weiter genutzt werden.",
+      `Gern zeige ich Ihnen in 15 Minuten, wie das konkret für Ihren Betrieb aussehen könnte. Hier können Sie sich direkt einen Termin aussuchen: ${BOOKING_URL}`,
+      pv ? PV_SIGNATURE : SIGNATURE,
+    ].join("\n\n"),
+  };
+}
+
 // ---------- Kampagne Photovoltaik-Betriebe ----------
 export const PV_PAGE = "https://digitalegewinner.de/handwerk-kunden";
 export const PV_TRUST_PAGE = "https://digitalegewinner.de/pv-trust";

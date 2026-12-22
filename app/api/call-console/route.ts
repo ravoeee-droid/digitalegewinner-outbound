@@ -3,7 +3,9 @@ import { cookies } from "next/headers";
 import { adminCookieName, sessionRole } from "@/lib/admin-auth";
 import { buildDailyOutboundPlan, getOutboundEngineSnapshot } from "@/lib/outbound-engine";
 import { query } from "@/lib/db";
-import { addProductOpportunity, updateRevenueOpportunity } from "@/lib/revenue-opportunities";
+import { addProductOpportunity, infoMailFollowUpIso, updateRevenueOpportunity } from "@/lib/revenue-opportunities";
+import { queueRequestedInfoMail } from "@/lib/info-mail";
+import { createComplianceSuppression } from "@/lib/outbound-compliance-engine";
 import { createWebsiteProjectFromLead } from "@/lib/website-projects";
 import { leadSegmentSql } from "@/lib/lead-segment";
 import { buildCallSignals } from "@/lib/call-signals";
@@ -18,6 +20,8 @@ const outcomeSchema = z.object({
   opener: z.enum(["A", "B", "C", "D"]).optional().default("D"),
   callbackPreset: z.enum(["30m", "afternoon", "time"]).optional(),
   callbackTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  // Nur gesetzt, wenn der Kontakt am Telefon ausdrücklich um die Mail gebeten hat.
+  infoMail: z.object({ email: z.string().trim().min(5).max(254), requestedByContact: z.literal(true) }).optional(),
 });
 
 const postSchema = z.union([
@@ -110,6 +114,12 @@ export async function POST(request: Request) {
     }
 
     const outcomeInput = outcomeSchema.parse(input);
+    const caller = await currentOwner();
+
+    // Vor dem Speichern: schlägt das Einreihen fehl, bleibt der Lead mit Fehlermeldung in der Queue.
+    const infoMail = outcomeInput.outcome === "info_mail" && outcomeInput.infoMail
+      ? await queueRequestedInfoMail({ leadId: task.lead_id, email: outcomeInput.infoMail.email, note: outcomeInput.note, actor: `call-console:${caller}`, source: "Telefonat (Call Cockpit)" })
+      : null;
 
     let callbackAt: string | null = null;
     if (outcomeInput.outcome === "callback") {
@@ -217,6 +227,20 @@ export async function POST(request: Request) {
       where id=$1
     `, [task.lead_id, outcomeInput.outcome, callbackAt || ""]);
 
+    if (infoMail) {
+      await query(`update sales_leads set next_action='Info-Mail besprechen und Termin vereinbaren',next_action_at=$2 where id=$1`, [task.lead_id, infoMailFollowUpIso()]);
+    }
+
+    // „Nicht kontaktieren“ sperrt den Betrieb für Anrufe und E-Mails, nicht nur diese eine Aufgabe.
+    if (outcomeInput.outcome === "dnc") {
+      const [contact] = await query<{ email: string }>(`select coalesce(ct.email,'') email from sales_leads l join sales_contacts ct on ct.id=l.contact_id where l.id=$1`, [task.lead_id]);
+      await query(`update sales_leads set do_not_contact=true,next_action='',next_action_at=null,updated_at=now() where id=$1`, [task.lead_id]);
+      await query(`update er_outbox set status='suppressed',error='Kontaktsperre aus Telefonat' where workspace='default' and lead_id=$1 and status in ('queued','draft')`, [task.lead_id]);
+      if (z.string().email().safeParse(contact?.email.trim()).success) {
+        await createComplianceSuppression({ email: contact.email.trim(), reason: "do_not_contact", source: "Telefonat (Call Cockpit)", evidenceSummary: outcomeInput.note, leadId: task.lead_id, actorId: `call-console:${caller}` });
+      }
+    }
+
     let websiteProject = null;
     let integrationWarning = "";
     if (outcomeInput.outcome === "website_requested") {
@@ -236,7 +260,7 @@ export async function POST(request: Request) {
     const snapshot = await getOutboundEngineSnapshot();
     const owner = await currentOwner();
     const tasks = await hydrateContacts(ownerTasks(snapshot.tasks, owner));
-    return Response.json({ ok: true, owner, tasks, channels: snapshot.channels, websiteProject, integrationWarning });
+    return Response.json({ ok: true, owner, tasks, channels: snapshot.channels, websiteProject, integrationWarning, infoMail });
   } catch (error) {
     return Response.json({ error: error instanceof Error ? error.message : "Call-Ergebnis konnte nicht gespeichert werden." }, { status: 400 });
   }
